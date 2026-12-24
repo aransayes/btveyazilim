@@ -7,14 +7,18 @@ import {
   FolderOpen,
   Gamepad2,
   Lightbulb,
+  LogIn,
+  LogOut,
   Maximize2,
   Menu,
   Minimize2,
   Monitor,
   Trophy,
+  User,
   X,
 } from 'lucide-react';
 import { useDatabase } from '../store/DatabaseContext';
+import { useAuth } from '../store/AuthContext';
 import { IconMapper } from './IconMapper';
 
 interface LayoutProps {
@@ -27,6 +31,7 @@ const FONT_SCALES = [0.9, 1, 1.15, 1.3] as const;
 
 export const Layout: React.FC<LayoutProps> = ({ currentPath, onNavigate, children }) => {
   const { db, isAdmin } = useDatabase();
+  const { user, logout, logClick } = useAuth();
   const [scaleIndex, setScaleIndex] = useState<number>(1);
   const [boardFocusMode, setBoardFocusMode] = useState<boolean>(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
@@ -63,8 +68,9 @@ export const Layout: React.FC<LayoutProps> = ({ currentPath, onNavigate, childre
 
   const currentTip = activeTips.length > 0 ? activeTips[tipIndex % activeTips.length] : null;
 
-  const handleNav = (route: string) => {
+  const handleNav = (route: string, label?: string) => {
     setMobileMenuOpen(false);
+    if (label) logClick(route, label);
     onNavigate(route);
   };
 
@@ -166,7 +172,7 @@ export const Layout: React.FC<LayoutProps> = ({ currentPath, onNavigate, childre
           <button
             key={item.id}
             type="button"
-            onClick={() => handleNav(item.route)}
+            onClick={() => handleNav(item.route, `Menü: ${item.label}`)}
             className={`w-full min-h-[44px] flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl text-left text-sm font-semibold transition-colors cursor-pointer ${
               active
                 ? 'bg-[#0F4C81] text-white shadow-xs'
@@ -372,6 +378,43 @@ export const Layout: React.FC<LayoutProps> = ({ currentPath, onNavigate, childre
                   </>
                 )}
               </button>
+
+              {user ? (
+                <div className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 border border-white/25 pl-3 pr-1.5 py-1 min-h-[44px]">
+                  <button
+                    type="button"
+                    onClick={() => handleNav(isAdmin ? '/yonetim' : '/odevler', 'Hesabım')}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-white hover:text-[#BAE6FD] cursor-pointer whitespace-nowrap"
+                  >
+                    <User className="w-3.5 h-3.5" />
+                    <span>{user.username}</span>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/15 text-[#E0F2FE]">
+                      {isAdmin ? 'Öğretmen' : 'Öğrenci'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void logout();
+                      onNavigate('/');
+                    }}
+                    title="Çıkış Yap"
+                    aria-label="Çıkış Yap"
+                    className="w-8 h-8 rounded-lg hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleNav('/giris', 'Giriş / Kayıt')}
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl bg-white text-[#0F4C81] hover:bg-[#E0F2FE] text-xs font-bold shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <LogIn className="w-4 h-4" />
+                  Giriş / Kayıt
+                </button>
+              )}
             </div>
           </div>
         </div>

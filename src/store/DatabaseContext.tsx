@@ -1,10 +1,12 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createInitialDatabase } from '../data/seedData';
 import {
   buildExtraEvaluationItemsForTopic,
   buildLectureNoteForTopic,
   buildPresentationSlidesForTopic,
 } from '../data/curriculumEnricher';
+import { apiGetSiteState, apiSaveSiteState } from '../lib/supabaseApi';
+import { useAuth } from './AuthContext';
 import type {
   Activity,
   ClassRoster,
@@ -27,7 +29,8 @@ import type {
 } from '../types/database';
 
 const STORAGE_KEY = 'bty_ogretmen_gunlugu_db_v1';
-const AUTH_SESSION_KEY = 'bty_admin_session_v1';
+
+export type SyncStatus = 'idle' | 'loading' | 'saving' | 'saved' | 'error' | 'schema-missing';
 
 export interface TopicBundle {
   grade: Grade;
@@ -44,7 +47,10 @@ export interface TopicBundle {
 interface DatabaseContextValue {
   db: NormalizedDatabase;
   isAdmin: boolean;
-  loginAdmin: (username: string, password: string) => boolean;
+  syncStatus: SyncStatus;
+  lastSyncedAt: string | null;
+  saveToCloudNow: () => Promise<{ ok: boolean; message: string }>;
+  refreshFromCloud: () => Promise<{ ok: boolean; message: string }>;
   logoutAdmin: () => void;
 
   // Relational query helpers
@@ -128,10 +134,28 @@ function makeId(prefix: string): string {
 
 function hydrateDatabase(parsed: Partial<NormalizedDatabase>): NormalizedDatabase {
   const defaults = createInitialDatabase();
+  const baseMenus = Array.isArray(parsed.menuItems) ? [...parsed.menuItems] : [...defaults.menuItems];
+  const requiredRoutes = ['/odevler', '/mesajlar'];
+  requiredRoutes.forEach((route) => {
+    if (!baseMenus.some((m) => m.route === route)) {
+      const template = defaults.menuItems.find((m) => m.route === route);
+      if (template) {
+        const adminIdx = baseMenus.findIndex((m) => m.route === '/yonetim');
+        if (adminIdx >= 0) {
+          baseMenus.splice(adminIdx, 0, { ...template });
+        } else {
+          baseMenus.push({ ...template });
+        }
+      }
+    }
+  });
+  const normalizedMenus = baseMenus.map((item, idx) => ({ ...item, order: idx + 1 }));
+
   const merged: NormalizedDatabase = {
     ...defaults,
     ...parsed,
     version: Math.max(defaults.version, parsed.version ?? 1),
+    menuItems: normalizedMenus,
     siteSettings: { ...defaults.siteSettings, ...parsed.siteSettings },
     studyContents: { ...(parsed.studyContents ?? defaults.studyContents) },
     evaluations: { ...(parsed.evaluations ?? defaults.evaluations) },
@@ -222,15 +246,37 @@ function loadInitialDatabase(): NormalizedDatabase {
 }
 
 export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isAdmin, sessionToken, logout } = useAuth();
   const [db, setDb] = useState<NormalizedDatabase>(() => loadInitialDatabase());
-  const [isAdmin, setIsAdmin] = useState<boolean>(() => {
-    try {
-      return window.sessionStorage.getItem(AUTH_SESSION_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  });
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const remoteLoadedRef = useRef<boolean>(false);
+  const skipNextAutoSaveRef = useRef<boolean>(true);
+  const saveTimerRef = useRef<number | null>(null);
 
+  // Supabase'den yayınlanmış son site içeriğini çek
+  const refreshFromCloud = useCallback(async () => {
+    setSyncStatus('loading');
+    const res = await apiGetSiteState();
+    if (!res.ok) {
+      setSyncStatus(res.schemaMissing ? 'schema-missing' : 'error');
+      return { ok: false, message: res.message || 'Bulut verisi alınamadı.' };
+    }
+    if (res.data?.payload && res.data.payload.grades && res.data.payload.topics) {
+      skipNextAutoSaveRef.current = true;
+      setDb(hydrateDatabase(res.data.payload));
+      setLastSyncedAt(res.data.updatedAt);
+    }
+    remoteLoadedRef.current = true;
+    setSyncStatus('saved');
+    return { ok: true, message: 'Güncel içerikler Supabase veritabanından yüklendi.' };
+  }, []);
+
+  useEffect(() => {
+    void refreshFromCloud();
+  }, [refreshFromCloud]);
+
+  // Tarayıcı içi çevrimdışı önbellek (oturum / şifre bilgisi asla saklanmaz)
   useEffect(() => {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
@@ -239,27 +285,51 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [db]);
 
-  const loginAdmin = (username: string, password: string): boolean => {
-    if (username.trim() === 'ibrahim' && password === '123456') {
-      setIsAdmin(true);
-      try {
-        window.sessionStorage.setItem(AUTH_SESSION_KEY, 'true');
-      } catch {
-        // ignore
-      }
-      return true;
+  const saveToCloudNow = useCallback(async () => {
+    if (!isAdmin || !sessionToken) {
+      return { ok: false, message: 'Veritabanına kaydetmek için öğretmen girişi yapmalısınız.' };
     }
-    return false;
-  };
+    setSyncStatus('saving');
+    const res = await apiSaveSiteState(sessionToken, db);
+    if (!res.ok) {
+      setSyncStatus(res.schemaMissing ? 'schema-missing' : 'error');
+      return { ok: false, message: res.message || 'Veritabanına kaydedilemedi.' };
+    }
+    setLastSyncedAt(res.data?.updatedAt || new Date().toISOString());
+    setSyncStatus('saved');
+    return { ok: true, message: 'Tüm site içeriği Supabase veritabanına kaydedildi.' };
+  }, [isAdmin, sessionToken, db]);
 
-  const logoutAdmin = () => {
-    setIsAdmin(false);
-    try {
-      window.sessionStorage.removeItem(AUTH_SESSION_KEY);
-    } catch {
-      // ignore
+  // Öğretmen değişiklik yaptığında 1.5 saniye sonra otomatik olarak Supabase'e kaydet
+  useEffect(() => {
+    if (!remoteLoadedRef.current || !isAdmin || !sessionToken) return;
+    if (skipNextAutoSaveRef.current) {
+      skipNextAutoSaveRef.current = false;
+      return;
     }
-  };
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+    }
+    saveTimerRef.current = window.setTimeout(() => {
+      void (async () => {
+        setSyncStatus('saving');
+        const res = await apiSaveSiteState(sessionToken, db);
+        if (res.ok) {
+          setLastSyncedAt(res.data?.updatedAt || new Date().toISOString());
+          setSyncStatus('saved');
+        } else {
+          setSyncStatus(res.schemaMissing ? 'schema-missing' : 'error');
+        }
+      })();
+    }, 1500);
+    return () => {
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    };
+  }, [db, isAdmin, sessionToken]);
+
+  const logoutAdmin = useCallback(() => {
+    void logout();
+  }, [logout]);
 
   const value = useMemo<DatabaseContextValue>(() => {
     const getThemesByGrade = (gradeId: 'grade-5' | 'grade-6'): Theme[] =>
@@ -308,7 +378,10 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return {
       db,
       isAdmin,
-      loginAdmin,
+      syncStatus,
+      lastSyncedAt,
+      saveToCloudNow,
+      refreshFromCloud,
       logoutAdmin,
       getThemesByGrade,
       getTopicsByGrade,
@@ -779,7 +852,7 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
       },
     };
-  }, [db, isAdmin]);
+  }, [db, isAdmin, syncStatus, lastSyncedAt, saveToCloudNow, refreshFromCloud, logoutAdmin]);
 
   return <DatabaseContext.Provider value={value}>{children}</DatabaseContext.Provider>;
 };

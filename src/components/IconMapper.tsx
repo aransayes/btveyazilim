@@ -15,6 +15,8 @@ import {
   Layers,
   Compass,
   Star,
+  ClipboardList,
+  MessageSquare,
   Link as LinkIcon,
 } from 'lucide-react';
 
@@ -39,6 +41,8 @@ export const AVAILABLE_ICONS: IconOption[] = [
   { value: 'Layers', label: 'Katmanlar' },
   { value: 'Compass', label: 'Keşfet' },
   { value: 'Star', label: 'Yıldız' },
+  { value: 'ClipboardList', label: 'Ödevler' },
+  { value: 'MessageSquare', label: 'Mesajlar' },
   { value: 'Link', label: 'Bağlantı' },
 ];
 
@@ -79,6 +83,10 @@ export const IconMapper: React.FC<IconMapperProps> = ({ name, className = 'w-4 h
       return <Compass className={className} aria-hidden="true" />;
     case 'Star':
       return <Star className={className} aria-hidden="true" />;
+    case 'ClipboardList':
+      return <ClipboardList className={className} aria-hidden="true" />;
+    case 'MessageSquare':
+      return <MessageSquare className={className} aria-hidden="true" />;
     case 'Link':
       return <LinkIcon className={className} aria-hidden="true" />;
     default:

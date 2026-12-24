@@ -4,6 +4,7 @@
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { AuthProvider, useAuth } from './store/AuthContext';
 import { DatabaseProvider, useDatabase } from './store/DatabaseContext';
 import { Layout } from './components/Layout';
 import { HomePage } from './pages/HomePage';
@@ -17,6 +18,9 @@ import { CompetitionsPage } from './pages/CompetitionsPage';
 import { CustomPageView } from './pages/CustomPageView';
 import { AdminLoginPage } from './pages/AdminLoginPage';
 import { AdminPanelPage } from './pages/AdminPanelPage';
+import { AuthPage } from './pages/AuthPage';
+import { MessagesPage } from './pages/MessagesPage';
+import { AssignmentsPage } from './pages/AssignmentsPage';
 
 interface ParsedRoute {
   path: string;
@@ -40,6 +44,7 @@ const VALID_TABS: TopicTabKey[] = ['plan', 'konu', 'notlar', 'etkinlik', 'degerl
 
 const AppRouter: React.FC = () => {
   const { isAdmin } = useDatabase();
+  const { logPageView } = useAuth();
   const [route, setRoute] = useState<ParsedRoute>(() => parseHashRoute());
 
   useEffect(() => {
@@ -50,6 +55,11 @@ const AppRouter: React.FC = () => {
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
+
+  useEffect(() => {
+    const cleanPath = route.path || '/';
+    logPageView(cleanPath, `Sayfa açıldı: ${cleanPath}`);
+  }, [route.path, logPageView]);
 
   const navigate = useCallback((target: string) => {
     const cleanTarget = target.startsWith('/') ? target : `/${target}`;
@@ -120,6 +130,22 @@ const AppRouter: React.FC = () => {
       return <CompetitionsPage />;
     }
 
+    if (path === '/giris') {
+      return <AuthPage initialMode="login" onNavigate={navigate} />;
+    }
+
+    if (path === '/kayit') {
+      return <AuthPage initialMode="register" onNavigate={navigate} />;
+    }
+
+    if (path === '/mesajlar') {
+      return <MessagesPage onNavigate={navigate} />;
+    }
+
+    if (path === '/odevler') {
+      return <AssignmentsPage onNavigate={navigate} />;
+    }
+
     if (path === '/yonetim') {
       return isAdmin ? (
         <AdminPanelPage onNavigate={navigate} />
@@ -146,8 +172,10 @@ const AppRouter: React.FC = () => {
 
 export default function App() {
   return (
-    <DatabaseProvider>
-      <AppRouter />
-    </DatabaseProvider>
+    <AuthProvider>
+      <DatabaseProvider>
+        <AppRouter />
+      </DatabaseProvider>
+    </AuthProvider>
   );
 }

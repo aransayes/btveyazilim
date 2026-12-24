@@ -123,13 +123,31 @@ const INITIAL_MENU_ITEMS: MenuItem[] = [
     order: 9,
   },
   {
+    id: 'menu-assignments',
+    label: 'Ödevler',
+    icon: 'ClipboardList',
+    route: '/odevler',
+    type: 'system',
+    visible: true,
+    order: 10,
+  },
+  {
+    id: 'menu-messages',
+    label: 'Mesajlar',
+    icon: 'MessageSquare',
+    route: '/mesajlar',
+    type: 'system',
+    visible: true,
+    order: 11,
+  },
+  {
     id: 'menu-admin',
     label: 'Yönetim Paneli',
     icon: 'Shield',
     route: '/yonetim',
     type: 'system',
     visible: true,
-    order: 10,
+    order: 12,
   },
 ];
 

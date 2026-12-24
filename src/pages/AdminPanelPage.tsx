@@ -24,9 +24,12 @@ import {
   X,
   ExternalLink,
   AlertTriangle,
+  Activity,
+  Database,
 } from 'lucide-react';
 import { useDatabase } from '../store/DatabaseContext';
 import { AVAILABLE_ICONS, IconMapper } from '../components/IconMapper';
+import { StudentTrackingTab, SupabaseSyncTab } from '../components/admin/AdminSupabaseTabs';
 import {
   DocumentCategory,
   DocumentItem,
@@ -50,7 +53,9 @@ type AdminTab =
   | 'mufredat'
   | 'sag-panel'
   | 'evrak-kaynak'
-  | 'sinif-yedek';
+  | 'sinif-yedek'
+  | 'ogrenci-takip'
+  | 'supabase';
 
 const TAB_ITEMS: { id: AdminTab; label: string; icon: React.FC<{ className?: string }> }[] = [
   { id: 'genel', label: 'Genel & Banner', icon: Settings },
@@ -60,6 +65,8 @@ const TAB_ITEMS: { id: AdminTab; label: string; icon: React.FC<{ className?: str
   { id: 'sag-panel', label: 'Sağ Panel', icon: PanelRight },
   { id: 'evrak-kaynak', label: 'Evrak & Atölye', icon: FileText },
   { id: 'sinif-yedek', label: 'Sınıflar & Yedek', icon: Users },
+  { id: 'ogrenci-takip', label: 'Öğrenci Takibi', icon: Activity },
+  { id: 'supabase', label: 'Veritabanı (Supabase)', icon: Database },
 ];
 
 const DOC_CATEGORY_OPTIONS: { value: DocumentCategory; label: string }[] = [
@@ -2881,6 +2888,12 @@ export const AdminPanelPage: React.FC<AdminPanelPageProps> = ({ onNavigate }) =>
           </div>
         </div>
       )}
+
+      {activeTab === 'ogrenci-takip' && (
+        <StudentTrackingTab onNavigate={onNavigate} showToast={showToast} />
+      )}
+
+      {activeTab === 'supabase' && <SupabaseSyncTab showToast={showToast} />}
     </div>
   );
 };
