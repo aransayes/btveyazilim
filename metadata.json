@@ -1,0 +1,6 @@
+{
+  "name": "BT ve Yazılım Dersi Öğretmeninin Günlüğü",
+  "description": "5. ve 6. sınıf Bilişim Teknolojileri ve Yazılım dersi Maarif Modeli ders planları, konu anlatımları, etkinlikler, değerlendirmeler, sınıf yönetimi araçları ve eğitim kaynakları.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
