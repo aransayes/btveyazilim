@@ -701,12 +701,13 @@ export function createInitialDatabase(): NormalizedDatabase {
   const g6 = buildGrade6Curriculum();
 
   return {
-    version: 1,
+    version: 2,
     grades: toRecord(INITIAL_GRADES),
     themes: toRecord([...g5.themes, ...g6.themes]),
     topics: toRecord([...g5.topics, ...g6.topics]),
     lessonPlans: toRecord([...g5.lessonPlans, ...g6.lessonPlans]),
     studyContents: toRecord([...g5.studyContents, ...g6.studyContents]),
+    lectureNotes: toRecord([...g5.lectureNotes, ...g6.lectureNotes]),
     activities: toRecord([...g5.activities, ...g6.activities]),
     evaluations: toRecord([...g5.evaluations, ...g6.evaluations]),
     menuItems: INITIAL_MENU_ITEMS,

@@ -96,6 +96,7 @@ export const AdminPanelPage: React.FC<AdminPanelPageProps> = ({ onNavigate }) =>
     deleteTopic,
     updateLessonPlan,
     updateStudyContent,
+    updateLectureNote,
     updateActivity,
     updateEvaluation,
     addTechTip,
@@ -301,6 +302,13 @@ export const AdminPanelPage: React.FC<AdminPanelPageProps> = ({ onNavigate }) =>
     extraActSteps: string;
     extraActOutput: string;
     extraAssessment: string;
+    noteQuickSummary: string;
+    noteBulletNotes: string;
+    noteExamTips: string;
+    noteHomeworkPrompt: string;
+    matchingLines: string;
+    fillBlankLines: string;
+    shortAnswerLines: string;
   } | null>(null);
 
   const loadTopicIntoDraft = (topicId: string) => {
@@ -337,6 +345,19 @@ export const AdminPanelPage: React.FC<AdminPanelPageProps> = ({ onNavigate }) =>
       extraActSteps: (b.extraActivity?.steps || []).join('\n'),
       extraActOutput: b.extraActivity?.expectedOutput || '',
       extraAssessment: b.evaluation?.extraAssessment?.taskDescription || '',
+      noteQuickSummary: b.lectureNote?.quickSummary || '',
+      noteBulletNotes: (b.lectureNote?.bulletNotes || []).join('\n'),
+      noteExamTips: (b.lectureNote?.examTips || []).join('\n'),
+      noteHomeworkPrompt: b.lectureNote?.homeworkPrompt || '',
+      matchingLines: (b.evaluation?.matchingItems || [])
+        .map((m) => `${m.left} | ${m.right}`)
+        .join('\n'),
+      fillBlankLines: (b.evaluation?.fillBlankItems || [])
+        .map((f) => `${f.sentenceBefore} | ${f.answer} | ${f.sentenceAfter}`)
+        .join('\n'),
+      shortAnswerLines: (b.evaluation?.shortAnswerItems || [])
+        .map((s) => `${s.question} | ${s.sampleAnswer} | ${(s.expectedKeywords || []).join(', ')}`)
+        .join('\n'),
     });
   };
 
@@ -373,6 +394,19 @@ export const AdminPanelPage: React.FC<AdminPanelPageProps> = ({ onNavigate }) =>
       extraActSteps: (activeBundle.extraActivity?.steps || []).join('\n'),
       extraActOutput: activeBundle.extraActivity?.expectedOutput || '',
       extraAssessment: activeBundle.evaluation?.extraAssessment?.taskDescription || '',
+      noteQuickSummary: activeBundle.lectureNote?.quickSummary || '',
+      noteBulletNotes: (activeBundle.lectureNote?.bulletNotes || []).join('\n'),
+      noteExamTips: (activeBundle.lectureNote?.examTips || []).join('\n'),
+      noteHomeworkPrompt: activeBundle.lectureNote?.homeworkPrompt || '',
+      matchingLines: (activeBundle.evaluation?.matchingItems || [])
+        .map((m) => `${m.left} | ${m.right}`)
+        .join('\n'),
+      fillBlankLines: (activeBundle.evaluation?.fillBlankItems || [])
+        .map((f) => `${f.sentenceBefore} | ${f.answer} | ${f.sentenceAfter}`)
+        .join('\n'),
+      shortAnswerLines: (activeBundle.evaluation?.shortAnswerItems || [])
+        .map((s) => `${s.question} | ${s.sampleAnswer} | ${(s.expectedKeywords || []).join(', ')}`)
+        .join('\n'),
     };
   }, [topicDraft, activeTopicId, activeBundle]);
 
@@ -434,7 +468,84 @@ export const AdminPanelPage: React.FC<AdminPanelPageProps> = ({ onNavigate }) =>
       });
     }
 
+    updateLectureNote(currentDraft.topicId, {
+      quickSummary: currentDraft.noteQuickSummary.trim(),
+      bulletNotes: currentDraft.noteBulletNotes
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean),
+      examTips: currentDraft.noteExamTips
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean),
+      homeworkPrompt: currentDraft.noteHomeworkPrompt.trim(),
+    });
+
+    const parsedMatching = currentDraft.matchingLines
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line, idx) => {
+        const [left = '', right = ''] = line.split('|').map((part) => part.trim());
+        return {
+          id: `${currentDraft.topicId}-m-${idx + 1}`,
+          left,
+          right,
+        };
+      })
+      .filter((item) => item.left && item.right);
+
+    const parsedFillBlanks = currentDraft.fillBlankLines
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line, idx) => {
+        const parts = line.split('|').map((part) => part.trim());
+        const answer = parts[1] || '';
+        return {
+          id: `${currentDraft.topicId}-fb-${idx + 1}`,
+          sentenceBefore: parts[0] || '',
+          answer,
+          sentenceAfter: parts[2] || '',
+          acceptedAnswers: answer ? [answer] : [],
+          hint: answer ? `İlk harf: ${answer[0]}` : 'Konu kavramlarını gözden geçir.',
+        };
+      })
+      .filter((item) => item.answer);
+
+    const parsedShortAnswers = currentDraft.shortAnswerLines
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line, idx) => {
+        const parts = line.split('|').map((part) => part.trim());
+        const expectedKeywords = (parts[2] || '')
+          .split(',')
+          .map((k) => k.trim())
+          .filter(Boolean);
+        return {
+          id: `${currentDraft.topicId}-sa-${idx + 1}`,
+          question: parts[0] || '',
+          sampleAnswer: parts[1] || '',
+          expectedKeywords,
+          guidance: 'Kendi cümlelerinle kısa ve net bir açıklama yaz.',
+        };
+      })
+      .filter((item) => item.question && item.sampleAnswer);
+
     updateEvaluation(currentDraft.topicId, {
+      matchingItems:
+        parsedMatching.length > 0
+          ? parsedMatching
+          : activeBundle?.evaluation?.matchingItems || [],
+      fillBlankItems:
+        parsedFillBlanks.length > 0
+          ? parsedFillBlanks
+          : activeBundle?.evaluation?.fillBlankItems || [],
+      shortAnswerItems:
+        parsedShortAnswers.length > 0
+          ? parsedShortAnswers
+          : activeBundle?.evaluation?.shortAnswerItems || [],
       extraAssessment: {
         title: activeBundle?.evaluation?.extraAssessment?.title || 'Ek Performans Görevi',
         type: activeBundle?.evaluation?.extraAssessment?.type || 'Performans Görevi',
@@ -443,7 +554,7 @@ export const AdminPanelPage: React.FC<AdminPanelPageProps> = ({ onNavigate }) =>
       },
     });
 
-    showToast('Ders planı, konu anlatımı, etkinlik ve değerlendirme kaydedildi.');
+    showToast('Ders planı, konu anlatımı, ders notu, etkinlik ve değerlendirme kaydedildi.');
   };
 
   const handleCreateTopic = (e: React.FormEvent) => {
@@ -1840,17 +1951,111 @@ export const AdminPanelPage: React.FC<AdminPanelPageProps> = ({ onNavigate }) =>
                 </div>
               </div>
 
-              {/* Ek Degerlendirme */}
-              <div className="space-y-2 pt-4 border-t border-slate-200">
+              {/* Haftalık Ders Notu */}
+              <div className="space-y-3 pt-4 border-t border-slate-200">
                 <h3 className="font-bold text-[#0F4C81] text-sm">
-                  4. Ek Değerlendirme / Performans Görevi
+                  4. Haftalık Ders Notu (Öğrenci Defter Özeti)
                 </h3>
-                <textarea
-                  rows={2}
-                  value={currentDraft.extraAssessment}
-                  onChange={(e) => updateDraftField('extraAssessment', e.target.value)}
-                  className="w-full p-2.5 rounded-lg border border-slate-300 text-sm"
-                />
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Haftanın Kısa Özeti
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={currentDraft.noteQuickSummary}
+                    onChange={(e) => updateDraftField('noteQuickSummary', e.target.value)}
+                    className="w-full p-2.5 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      Deftere Yazılacak Maddeler (Her satır bir madde)
+                    </label>
+                    <textarea
+                      rows={4}
+                      value={currentDraft.noteBulletNotes}
+                      onChange={(e) => updateDraftField('noteBulletNotes', e.target.value)}
+                      className="w-full p-2.5 rounded-lg border border-slate-300 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      Sınav &amp; Tekrar İpuçları (Her satır bir ipucu)
+                    </label>
+                    <textarea
+                      rows={4}
+                      value={currentDraft.noteExamTips}
+                      onChange={(e) => updateDraftField('noteExamTips', e.target.value)}
+                      className="w-full p-2.5 rounded-lg border border-slate-300 text-sm"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Haftanın Kısa Pekiştirme Görevi
+                  </label>
+                  <input
+                    type="text"
+                    value={currentDraft.noteHomeworkPrompt}
+                    onChange={(e) => updateDraftField('noteHomeworkPrompt', e.target.value)}
+                    className="w-full p-2.5 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+              </div>
+
+              {/* Çok Türlü Değerlendirme & Ek Performans Görevi */}
+              <div className="space-y-3 pt-4 border-t border-slate-200">
+                <h3 className="font-bold text-[#0F4C81] text-sm">
+                  5. Çok Türlü Değerlendirme &amp; Performans Görevi
+                </h3>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Eşleştirme Soruları (Her satır: Kavram | Karşılık)
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={currentDraft.matchingLines}
+                    onChange={(e) => updateDraftField('matchingLines', e.target.value)}
+                    placeholder="Örnek: Algoritma | Bir problemi çözmek için izlenen sıralı adımlar"
+                    className="w-full p-2.5 rounded-lg border border-slate-300 text-sm font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Boşluk Doldurma Soruları (Her satır: Boşluktan Önce | Doğru Kelime | Boşluktan Sonra)
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={currentDraft.fillBlankLines}
+                    onChange={(e) => updateDraftField('fillBlankLines', e.target.value)}
+                    placeholder="Örnek: Güvenli parola oluştururken | karmaşık | karakterler kullanmalıyız."
+                    className="w-full p-2.5 rounded-lg border border-slate-300 text-sm font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Kısa Cevaplı Açık Sorular (Her satır: Soru | Örnek Cevap | anahtar1, anahtar2)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={currentDraft.shortAnswerLines}
+                    onChange={(e) => updateDraftField('shortAnswerLines', e.target.value)}
+                    placeholder="Örnek: Güçlü bir parolada neler bulunmalıdır? | Büyük-küçük harf, rakam ve sembol içermelidir. | harf, rakam, sembol"
+                    className="w-full p-2.5 rounded-lg border border-slate-300 text-sm font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Ek Değerlendirme / Performans Görevi Açıklaması
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={currentDraft.extraAssessment}
+                    onChange={(e) => updateDraftField('extraAssessment', e.target.value)}
+                    className="w-full p-2.5 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
               </div>
 
               <div className="flex justify-end">

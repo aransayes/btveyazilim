@@ -1,5 +1,10 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { createInitialDatabase } from '../data/seedData';
+import {
+  buildExtraEvaluationItemsForTopic,
+  buildLectureNoteForTopic,
+  buildPresentationSlidesForTopic,
+} from '../data/curriculumEnricher';
 import type {
   Activity,
   ClassRoster,
@@ -8,6 +13,7 @@ import type {
   Evaluation,
   GameItem,
   Grade,
+  LectureNote,
   LessonPlan,
   MenuItem,
   NewsItem,
@@ -29,6 +35,7 @@ export interface TopicBundle {
   topic: Topic;
   lessonPlan?: LessonPlan;
   studyContent?: StudyContent;
+  lectureNote?: LectureNote;
   mainActivity?: Activity;
   extraActivity?: Activity;
   evaluation?: Evaluation;
@@ -73,6 +80,7 @@ interface DatabaseContextValue {
   deleteTopic: (id: string) => void;
   updateLessonPlan: (topicId: string, patch: Partial<LessonPlan>) => void;
   updateStudyContent: (topicId: string, patch: Partial<StudyContent>) => void;
+  updateLectureNote: (topicId: string, patch: Partial<LectureNote>) => void;
   updateActivity: (activityId: string, patch: Partial<Activity>) => void;
   updateEvaluation: (topicId: string, patch: Partial<Evaluation>) => void;
 
@@ -118,6 +126,80 @@ function makeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
+function hydrateDatabase(parsed: Partial<NormalizedDatabase>): NormalizedDatabase {
+  const defaults = createInitialDatabase();
+  const merged: NormalizedDatabase = {
+    ...defaults,
+    ...parsed,
+    version: Math.max(defaults.version, parsed.version ?? 1),
+    siteSettings: { ...defaults.siteSettings, ...parsed.siteSettings },
+    studyContents: { ...(parsed.studyContents ?? defaults.studyContents) },
+    evaluations: { ...(parsed.evaluations ?? defaults.evaluations) },
+    lectureNotes: { ...(parsed.lectureNotes ?? {}) },
+  };
+
+  Object.values(merged.topics).forEach((topic) => {
+    const plan = Object.values(merged.lessonPlans).find((lp) => lp.topicId === topic.id);
+    const study = Object.values(merged.studyContents).find((sc) => sc.topicId === topic.id);
+    const defaultStudy = Object.values(defaults.studyContents).find((sc) => sc.topicId === topic.id);
+
+    if (study && (!Array.isArray(study.slides) || study.slides.length === 0)) {
+      const fallbackSlides =
+        defaultStudy?.slides && defaultStudy.slides.length > 0
+          ? defaultStudy.slides
+          : buildPresentationSlidesForTopic(topic, plan, study);
+      merged.studyContents[study.id] = {
+        ...study,
+        slides: fallbackSlides,
+      };
+    }
+
+    const resolvedStudy = study ? merged.studyContents[study.id] : defaultStudy;
+
+    const existingNote = Object.values(merged.lectureNotes).find((ln) => ln.topicId === topic.id);
+    if (!existingNote) {
+      const defaultNote = Object.values(defaults.lectureNotes).find((ln) => ln.topicId === topic.id);
+      const generatedNote = defaultNote ?? buildLectureNoteForTopic(topic, plan, resolvedStudy);
+      merged.lectureNotes[generatedNote.id] = generatedNote;
+    }
+
+    const evaluation = Object.values(merged.evaluations).find((ev) => ev.topicId === topic.id);
+    if (evaluation) {
+      const defaultEval = Object.values(defaults.evaluations).find((ev) => ev.topicId === topic.id);
+      const hasMatching =
+        Array.isArray(evaluation.matchingItems) && evaluation.matchingItems.length > 0;
+      const hasFillBlank =
+        Array.isArray(evaluation.fillBlankItems) && evaluation.fillBlankItems.length > 0;
+      const hasShortAnswer =
+        Array.isArray(evaluation.shortAnswerItems) && evaluation.shortAnswerItems.length > 0;
+
+      if (!hasMatching || !hasFillBlank || !hasShortAnswer) {
+        const extra = buildExtraEvaluationItemsForTopic(topic, plan, resolvedStudy);
+        merged.evaluations[evaluation.id] = {
+          ...evaluation,
+          matchingItems: hasMatching
+            ? evaluation.matchingItems
+            : defaultEval?.matchingItems && defaultEval.matchingItems.length > 0
+              ? defaultEval.matchingItems
+              : extra.matchingItems,
+          fillBlankItems: hasFillBlank
+            ? evaluation.fillBlankItems
+            : defaultEval?.fillBlankItems && defaultEval.fillBlankItems.length > 0
+              ? defaultEval.fillBlankItems
+              : extra.fillBlankItems,
+          shortAnswerItems: hasShortAnswer
+            ? evaluation.shortAnswerItems
+            : defaultEval?.shortAnswerItems && defaultEval.shortAnswerItems.length > 0
+              ? defaultEval.shortAnswerItems
+              : extra.shortAnswerItems,
+        };
+      }
+    }
+  });
+
+  return merged;
+}
+
 function loadInitialDatabase(): NormalizedDatabase {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -131,12 +213,7 @@ function loadInitialDatabase(): NormalizedDatabase {
       parsed.siteSettings &&
       Array.isArray(parsed.menuItems)
     ) {
-      const defaults = createInitialDatabase();
-      return {
-        ...defaults,
-        ...parsed,
-        siteSettings: { ...defaults.siteSettings, ...parsed.siteSettings },
-      };
+      return hydrateDatabase(parsed);
     }
   } catch {
     // Bozuk veri varsa başlangıç veritabanına dön
@@ -209,6 +286,7 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       const lessonPlan = Object.values(db.lessonPlans).find((lp) => lp.topicId === topicId);
       const studyContent = Object.values(db.studyContents).find((sc) => sc.topicId === topicId);
+      const lectureNote = Object.values(db.lectureNotes).find((ln) => ln.topicId === topicId);
       const topicActivities = Object.values(db.activities).filter((a) => a.topicId === topicId);
       const mainActivity = topicActivities.find((a) => !a.isExtra);
       const extraActivity = topicActivities.find((a) => a.isExtra);
@@ -220,6 +298,7 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         topic,
         lessonPlan,
         studyContent,
+        lectureNote,
         mainActivity,
         extraActivity,
         evaluation,
@@ -356,6 +435,9 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             realLifeExample: 'Günlük okul ve ev yaşamında bu konunun karşılığı olan örnekleri sınıfça tartışınız.',
             summaryNote: 'Düzenli tekrar ve uygulama ile konuyu kalıcı hâle getirebilirsiniz.',
           };
+          newStudy.slides = buildPresentationSlidesForTopic(newTopic, newLessonPlan, newStudy);
+          const newLectureNote = buildLectureNoteForTopic(newTopic, newLessonPlan, newStudy);
+          const extraEval = buildExtraEvaluationItemsForTopic(newTopic, newLessonPlan, newStudy);
           const mainAct: Activity = {
             id: `act-main-${topicId}`,
             topicId,
@@ -399,6 +481,9 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 explanation: 'BTY dersi öğrencilerin bilinçli, güvenli ve üretken bireyler olmasını hedefler.',
               },
             ],
+            matchingItems: extraEval.matchingItems,
+            fillBlankItems: extraEval.fillBlankItems,
+            shortAnswerItems: extraEval.shortAnswerItems,
             extraAssessment: {
               title: `${title} Performans Görevi`,
               type: 'Performans Görevi',
@@ -412,6 +497,7 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             topics: { ...prev.topics, [topicId]: newTopic },
             lessonPlans: { ...prev.lessonPlans, [newLessonPlan.id]: newLessonPlan },
             studyContents: { ...prev.studyContents, [newStudy.id]: newStudy },
+            lectureNotes: { ...prev.lectureNotes, [newLectureNote.id]: newLectureNote },
             activities: {
               ...prev.activities,
               [mainAct.id]: mainAct,
@@ -453,6 +539,10 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           Object.values(nextStudy).forEach((sc) => {
             if (sc.topicId === id) delete nextStudy[sc.id];
           });
+          const nextLectureNotes = { ...prev.lectureNotes };
+          Object.values(nextLectureNotes).forEach((ln) => {
+            if (ln.topicId === id) delete nextLectureNotes[ln.id];
+          });
           const nextActivities = { ...prev.activities };
           Object.values(nextActivities).forEach((a) => {
             if (a.topicId === id) delete nextActivities[a.id];
@@ -466,6 +556,7 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             topics: nextTopics,
             lessonPlans: nextLessonPlans,
             studyContents: nextStudy,
+            lectureNotes: nextLectureNotes,
             activities: nextActivities,
             evaluations: nextEvaluations,
           };
@@ -493,6 +584,35 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             studyContents: {
               ...prev.studyContents,
               [found.id]: { ...found, ...patch },
+            },
+          };
+        }),
+
+      updateLectureNote: (topicId, patch) =>
+        setDb((prev) => {
+          const found = Object.values(prev.lectureNotes).find((ln) => ln.topicId === topicId);
+          if (found) {
+            return {
+              ...prev,
+              lectureNotes: {
+                ...prev.lectureNotes,
+                [found.id]: { ...found, ...patch },
+              },
+            };
+          }
+          const topic = prev.topics[topicId];
+          if (!topic) return prev;
+          const plan = Object.values(prev.lessonPlans).find((lp) => lp.topicId === topicId);
+          const study = Object.values(prev.studyContents).find((sc) => sc.topicId === topicId);
+          const created = {
+            ...buildLectureNoteForTopic(topic, plan, study),
+            ...patch,
+          };
+          return {
+            ...prev,
+            lectureNotes: {
+              ...prev.lectureNotes,
+              [created.id]: created,
             },
           };
         }),
@@ -642,12 +762,7 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           if (!parsed || !parsed.grades || !parsed.themes || !parsed.topics || !parsed.siteSettings) {
             return { ok: false, message: 'Geçersiz yedek dosyası biçimi. Zorunlu tablolar eksik.' };
           }
-          const defaults = createInitialDatabase();
-          setDb({
-            ...defaults,
-            ...parsed,
-            siteSettings: { ...defaults.siteSettings, ...parsed.siteSettings },
-          });
+          setDb(hydrateDatabase(parsed));
           return { ok: true, message: 'Veritabanı yedeği başarıyla içe aktarıldı.' };
         } catch {
           return { ok: false, message: 'JSON dosyası okunamadı. Lütfen geçerli bir yedek seçiniz.' };

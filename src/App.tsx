@@ -36,7 +36,7 @@ function parseHashRoute(): ParsedRoute {
   };
 }
 
-const VALID_TABS: TopicTabKey[] = ['plan', 'konu', 'etkinlik', 'degerlendirme'];
+const VALID_TABS: TopicTabKey[] = ['plan', 'konu', 'notlar', 'etkinlik', 'degerlendirme'];
 
 const AppRouter: React.FC = () => {
   const { isAdmin } = useDatabase();

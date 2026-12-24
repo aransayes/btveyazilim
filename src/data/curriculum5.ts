@@ -1,17 +1,24 @@
 import type {
   Activity,
   Evaluation,
+  LectureNote,
   LessonPlan,
   StudyContent,
   Theme,
   Topic,
 } from '../types/database';
+import {
+  buildExtraEvaluationItemsForTopic,
+  buildLectureNoteForTopic,
+  buildPresentationSlidesForTopic,
+} from './curriculumEnricher';
 
 export interface GradeCurriculumBundle {
   themes: Theme[];
   topics: Topic[];
   lessonPlans: LessonPlan[];
   studyContents: StudyContent[];
+  lectureNotes: LectureNote[];
   activities: Activity[];
   evaluations: Evaluation[];
 }
@@ -3149,11 +3156,12 @@ export function buildGrade5Curriculum(): GradeCurriculumBundle {
   const topics: Topic[] = [];
   const lessonPlans: LessonPlan[] = [];
   const studyContents: StudyContent[] = [];
+  const lectureNotes: LectureNote[] = [];
   const activities: Activity[] = [];
   const evaluations: Evaluation[] = [];
 
   for (const spec of rawTopics5) {
-    topics.push({
+    const topic: Topic = {
       id: spec.id,
       gradeId: 'grade-5',
       themeId: spec.themeId,
@@ -3163,9 +3171,10 @@ export function buildGrade5Curriculum(): GradeCurriculumBundle {
       pageNumber: spec.pageNumber,
       title: spec.title,
       summary: spec.summary,
-    });
+    };
+    topics.push(topic);
 
-    lessonPlans.push({
+    const lessonPlan: LessonPlan = {
       id: `lp-${spec.id}`,
       topicId: spec.id,
       duration: '2 Ders Saati (40 + 40 Dakika)',
@@ -3184,9 +3193,10 @@ export function buildGrade5Curriculum(): GradeCurriculumBundle {
       zenginlestirme: spec.zenginlestirme,
       destekleme: spec.destekleme,
       ogretmenYansitmalari: spec.ogretmenYansitmalari,
-    });
+    };
+    lessonPlans.push(lessonPlan);
 
-    studyContents.push({
+    const baseStudy: StudyContent = {
       id: `sc-${spec.id}`,
       topicId: spec.id,
       intro: spec.intro,
@@ -3205,7 +3215,15 @@ export function buildGrade5Curriculum(): GradeCurriculumBundle {
       keyTerms: spec.keyTerms,
       realLifeExample: spec.realLifeExample,
       summaryNote: spec.summaryNote,
-    });
+    };
+
+    const studyContent: StudyContent = {
+      ...baseStudy,
+      slides: buildPresentationSlidesForTopic(topic, lessonPlan, baseStudy),
+    };
+    studyContents.push(studyContent);
+
+    lectureNotes.push(buildLectureNoteForTopic(topic, lessonPlan, studyContent));
 
     activities.push({
       id: `act-main-${spec.id}`,
@@ -3221,6 +3239,7 @@ export function buildGrade5Curriculum(): GradeCurriculumBundle {
       ...spec.extraActivity,
     });
 
+    const extraEval = buildExtraEvaluationItemsForTopic(topic, lessonPlan, studyContent);
     evaluations.push({
       id: `eval-${spec.id}`,
       topicId: spec.id,
@@ -3228,6 +3247,7 @@ export function buildGrade5Curriculum(): GradeCurriculumBundle {
         id: `q-${spec.id}-${idx + 1}`,
         ...q,
       })),
+      ...extraEval,
       extraAssessment: spec.extraAssessment,
     });
   }
@@ -3237,6 +3257,7 @@ export function buildGrade5Curriculum(): GradeCurriculumBundle {
     topics,
     lessonPlans,
     studyContents,
+    lectureNotes,
     activities,
     evaluations,
   };

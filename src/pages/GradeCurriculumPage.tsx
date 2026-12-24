@@ -92,7 +92,7 @@ export const GradeCurriculumPage: React.FC<GradeCurriculumPageProps> = ({
             <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600">
               {grade.subtitle} — Toplam <strong className="font-semibold text-slate-900">{themes.length} Tema</strong> ·{' '}
               <strong className="font-semibold text-slate-900">{allTopics.length} Haftalık Alt Başlık</strong> · Her konu
-              için 2 saatlik Maarif ders planı, konu anlatımı, etkinlik ve değerlendirme sayfası hazırdır.
+              için 2 saatlik Maarif ders planı, etkileşimli sunu, haftalık ders notu, etkinlik ve çok türlü değerlendirme sayfası hazırdır.
             </p>
           </div>
 
@@ -307,6 +307,14 @@ export const GradeCurriculumPage: React.FC<GradeCurriculumPageProps> = ({
                         >
                           <BookOpen className="h-3.5 w-3.5 text-[#0284C7]" />
                           <span>Konu Anlatımı</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onNavigate(`/konu/${topic.id}?tab=notlar`)}
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-indigo-500 hover:bg-indigo-50/60 hover:text-indigo-700"
+                        >
+                          <FileText className="h-3.5 w-3.5 text-indigo-600" />
+                          <span>Ders Notu</span>
                         </button>
                         <button
                           type="button"

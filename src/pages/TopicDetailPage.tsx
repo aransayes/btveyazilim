@@ -2,24 +2,30 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  Award,
   BookOpen,
   CheckCircle2,
   CheckSquare,
   ChevronRight,
   ClipboardList,
   Clock,
+  FileText,
   Lightbulb,
   Printer,
-  RotateCcw,
   Sparkles,
   Square,
   Target,
-  XCircle,
 } from 'lucide-react';
 import { useDatabase } from '../store/DatabaseContext';
+import { InteractivePresentation } from '../components/InteractivePresentation';
+import { WeeklyLectureNotes } from '../components/WeeklyLectureNotes';
+import { MultiFormatEvaluation } from '../components/MultiFormatEvaluation';
+import {
+  buildExtraEvaluationItemsForTopic,
+  buildLectureNoteForTopic,
+  buildPresentationSlidesForTopic,
+} from '../data/curriculumEnricher';
 
-export type TopicTabKey = 'plan' | 'konu' | 'etkinlik' | 'degerlendirme';
+export type TopicTabKey = 'plan' | 'konu' | 'notlar' | 'etkinlik' | 'degerlendirme';
 
 interface TopicDetailPageProps {
   topicId: string;
@@ -37,8 +43,6 @@ export const TopicDetailPage: React.FC<TopicDetailPageProps> = ({
 
   const [activeTab, setActiveTab] = useState<TopicTabKey>(initialTab);
   const [checkedSteps, setCheckedSteps] = useState<Record<string, boolean>>({});
-  const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
-  const [rubricChecks, setRubricChecks] = useState<Record<number, boolean>>({});
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -46,8 +50,6 @@ export const TopicDetailPage: React.FC<TopicDetailPageProps> = ({
 
   useEffect(() => {
     setCheckedSteps({});
-    setSelectedAnswers({});
-    setRubricChecks({});
   }, [topicId]);
 
   const gradeTopics = useMemo(() => {
@@ -83,7 +85,17 @@ export const TopicDetailPage: React.FC<TopicDetailPageProps> = ({
     );
   }
 
-  const { grade, theme, topic, lessonPlan, studyContent, mainActivity, extraActivity, evaluation } = bundle;
+  const {
+    grade,
+    theme,
+    topic,
+    lessonPlan,
+    studyContent,
+    lectureNote,
+    mainActivity,
+    extraActivity,
+    evaluation,
+  } = bundle;
   const currentIndex = gradeTopics.findIndex((t) => t.id === topic.id);
   const prevTopic = currentIndex > 0 ? gradeTopics[currentIndex - 1] : null;
   const nextTopic = currentIndex >= 0 && currentIndex < gradeTopics.length - 1 ? gradeTopics[currentIndex + 1] : null;
@@ -97,17 +109,36 @@ export const TopicDetailPage: React.FC<TopicDetailPageProps> = ({
     setCheckedSteps((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const handleSelectOption = (questionId: string, optionIndex: number) => {
-    setSelectedAnswers((prev) => ({ ...prev, [questionId]: optionIndex }));
-  };
+  const resolvedSlides =
+    studyContent?.slides && studyContent.slides.length > 0
+      ? studyContent.slides
+      : buildPresentationSlidesForTopic(topic, lessonPlan, studyContent);
 
-  const totalQuestions = evaluation?.questions.length ?? 0;
-  const answeredCount = evaluation
-    ? evaluation.questions.filter((q) => selectedAnswers[q.id] !== undefined).length
-    : 0;
-  const correctCount = evaluation
-    ? evaluation.questions.filter((q) => selectedAnswers[q.id] === q.correctIndex).length
-    : 0;
+  const resolvedLectureNote =
+    lectureNote ?? buildLectureNoteForTopic(topic, lessonPlan, studyContent);
+
+  const fallbackEvalExtras =
+    !evaluation ||
+    !evaluation.matchingItems?.length ||
+    !evaluation.fillBlankItems?.length ||
+    !evaluation.shortAnswerItems?.length
+      ? buildExtraEvaluationItemsForTopic(topic, lessonPlan, studyContent)
+      : null;
+
+  const resolvedEvaluation = evaluation
+    ? {
+        ...evaluation,
+        matchingItems: evaluation.matchingItems?.length
+          ? evaluation.matchingItems
+          : fallbackEvalExtras!.matchingItems,
+        fillBlankItems: evaluation.fillBlankItems?.length
+          ? evaluation.fillBlankItems
+          : fallbackEvalExtras!.fillBlankItems,
+        shortAnswerItems: evaluation.shortAnswerItems?.length
+          ? evaluation.shortAnswerItems
+          : fallbackEvalExtras!.shortAnswerItems,
+      }
+    : undefined;
 
   return (
     <div className="space-y-6">
@@ -165,15 +196,16 @@ export const TopicDetailPage: React.FC<TopicDetailPageProps> = ({
           </div>
         </div>
 
-        {/* 4 Bağlantılı Sekme */}
+        {/* 5 Bağlantılı Sekme */}
         <div
           role="tablist"
           aria-label="Konu bölümleri"
-          className="no-print mt-5 grid grid-cols-2 gap-2 border-t border-slate-100 pt-4 sm:grid-cols-4"
+          className="no-print mt-5 grid grid-cols-2 gap-2 border-t border-slate-100 pt-4 sm:grid-cols-3 lg:grid-cols-5"
         >
           {[
             { key: 'plan' as TopicTabKey, label: '2 Saatlik Ders Planı', icon: ClipboardList },
-            { key: 'konu' as TopicTabKey, label: 'Konu Anlatımı', icon: BookOpen },
+            { key: 'konu' as TopicTabKey, label: 'Konu Anlatımı & Sunu', icon: BookOpen },
+            { key: 'notlar' as TopicTabKey, label: 'Ders Notları', icon: FileText },
             { key: 'etkinlik' as TopicTabKey, label: 'Etkinlik & Ek Etkinlik', icon: Sparkles },
             { key: 'degerlendirme' as TopicTabKey, label: 'Değerlendirme', icon: CheckSquare },
           ].map((tab) => {
@@ -386,9 +418,15 @@ export const TopicDetailPage: React.FC<TopicDetailPageProps> = ({
         </div>
       )}
 
-      {/* SEKME 2: KONU ANLATIMI */}
+      {/* SEKME 2: KONU ANLATIMI VE ETKİLEŞİMLİ SUNU */}
       {activeTab === 'konu' && studyContent && (
         <div className="space-y-5">
+          <InteractivePresentation
+            topic={topic}
+            gradeName={grade.name}
+            themeTitle={theme.title}
+            slides={resolvedSlides}
+          />
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
             <h2 className="text-lg font-bold text-slate-900">Konuya Giriş</h2>
             <p className="mt-2 text-base leading-relaxed text-slate-700">{studyContent.intro}</p>
@@ -475,14 +513,44 @@ export const TopicDetailPage: React.FC<TopicDetailPageProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => handleTabChange('etkinlik')}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+                onClick={() => handleTabChange('notlar')}
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-800"
               >
-                <span>Etkinliklere Geç</span>
+                <span>Ders Notlarına Geç</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div>
           </section>
+        </div>
+      )}
+
+      {/* SEKME 3: HAFTALIK DERS NOTLARI */}
+      {activeTab === 'notlar' && resolvedLectureNote && (
+        <div className="space-y-5">
+          <WeeklyLectureNotes
+            gradeName={grade.name}
+            themeTitle={theme.title}
+            topic={topic}
+            note={resolvedLectureNote}
+          />
+          <div className="no-print flex flex-wrap justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => handleTabChange('konu')}
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>Konu Anlatımı &amp; Sunu</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleTabChange('etkinlik')}
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+            >
+              <span>Etkinliklere Geç</span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -578,11 +646,11 @@ export const TopicDetailPage: React.FC<TopicDetailPageProps> = ({
           <div className="no-print flex flex-wrap justify-between gap-3">
             <button
               type="button"
-              onClick={() => handleTabChange('konu')}
+              onClick={() => handleTabChange('notlar')}
               className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               <ArrowLeft className="h-4 w-4" />
-              <span>Konu Anlatımı</span>
+              <span>Ders Notları</span>
             </button>
             <button
               type="button"
@@ -596,181 +664,20 @@ export const TopicDetailPage: React.FC<TopicDetailPageProps> = ({
         </div>
       )}
 
-      {/* SEKME 4: DEĞERLENDİRME VE EK DEĞERLENDİRME */}
-      {activeTab === 'degerlendirme' && evaluation && (
+      {/* SEKME 5: ÇOK FORMATLI DEĞERLENDİRME VE EK DEĞERLENDİRME */}
+      {activeTab === 'degerlendirme' && resolvedEvaluation && (
         <div className="space-y-5">
-          {/* Etkileşimli Çoktan Seçmeli Değerlendirme */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">Konu Değerlendirme Testi</h2>
-                <p className="mt-0.5 text-sm text-slate-600">
-                  Her soruda doğru olduğunu düşündüğünüz seçeneğe tıklayın; anında dönüt ve açıklamayı görün.
-                </p>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-right font-mono text-xs font-semibold text-slate-800">
-                  Doğru: <span className="text-emerald-700">{correctCount}</span> / {totalQuestions}
-                </div>
-                {answeredCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedAnswers({})}
-                    className="no-print inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    <span>Testi Sıfırla</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="mt-5 space-y-5">
-              {evaluation.questions.map((q, qIdx) => {
-                const chosen = selectedAnswers[q.id];
-                const isAnswered = chosen !== undefined;
-                const isCorrect = chosen === q.correctIndex;
-
-                return (
-                  <div
-                    key={q.id}
-                    className="rounded-xl border border-slate-200 bg-slate-50/40 p-5"
-                  >
-                    <p className="text-base font-bold text-slate-900">
-                      <span className="mr-2 font-mono text-[#0F4C81]">Soru {qIdx + 1}.</span>
-                      {q.question}
-                    </p>
-
-                    <div className="mt-3.5 grid gap-2.5 sm:grid-cols-2">
-                      {q.options.map((opt, optIdx) => {
-                        const letter = ['A', 'B', 'C', 'D'][optIdx] ?? String(optIdx + 1);
-                        let btnStyle =
-                          'border-slate-200 bg-white text-slate-800 hover:border-[#0284C7] hover:bg-sky-50/40';
-
-                        if (isAnswered) {
-                          if (optIdx === q.correctIndex) {
-                            btnStyle = 'border-emerald-500 bg-emerald-50 text-emerald-950 font-semibold';
-                          } else if (optIdx === chosen) {
-                            btnStyle = 'border-rose-400 bg-rose-50 text-rose-950';
-                          } else {
-                            btnStyle = 'border-slate-200 bg-white/70 text-slate-500';
-                          }
-                        }
-
-                        return (
-                          <button
-                            key={optIdx}
-                            type="button"
-                            onClick={() => handleSelectOption(q.id, optIdx)}
-                            className={`flex min-h-[48px] items-center gap-3 rounded-xl border px-4 py-2.5 text-left text-sm transition-colors ${btnStyle}`}
-                          >
-                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-current/20 bg-white/70 font-mono text-xs font-bold">
-                              {letter}
-                            </span>
-                            <span className="flex-1">{opt}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {isAnswered && (
-                      <div
-                        className={`mt-3.5 flex items-start gap-2.5 rounded-xl border p-3.5 text-sm ${
-                          isCorrect
-                            ? 'border-emerald-200 bg-emerald-50/80 text-emerald-950'
-                            : 'border-rose-200 bg-rose-50/80 text-rose-950'
-                        }`}
-                      >
-                        {isCorrect ? (
-                          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
-                        ) : (
-                          <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
-                        )}
-                        <div>
-                          <p className="font-bold">
-                            {isCorrect ? 'Harika! Doğru yanıt verdiniz.' : 'Tekrar deneyebilir veya açıklamayı inceleyebilirsiniz.'}
-                          </p>
-                          <p className="mt-0.5 leading-relaxed">{q.explanation}</p>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {answeredCount === totalQuestions && totalQuestions > 0 && (
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 p-4">
-                <div className="flex items-center gap-3">
-                  <Award className="h-7 w-7 text-[#0F4C81]" />
-                  <div>
-                    <p className="text-sm font-bold text-slate-900">
-                      Test Tamamlandı! Başarı Oranı: %{Math.round((correctCount / totalQuestions) * 100)}
-                    </p>
-                    <p className="text-xs text-slate-600">
-                      {correctCount === totalQuestions
-                        ? 'Mükemmel sonuç! Tüm soruları doğru yanıtladınız.'
-                        : 'Yanlış yanıtladığınız soruların açıklamalarını inceleyerek konuyu pekiştirebilirsiniz.'}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedAnswers({})}
-                  className="no-print min-h-[40px] rounded-xl bg-[#0F4C81] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0c3d68]"
-                >
-                  Yeniden Çöz
-                </button>
-              </div>
-            )}
-          </section>
-
-          {/* Ek Değerlendirme (Performans Görevi ve Öz Değerlendirme Dereceli Anahtarı) */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-            <p className="text-xs font-bold tracking-wider text-amber-700 uppercase">
-              Ek Değerlendirme · {evaluation.extraAssessment.type}
-            </p>
-            <h2 className="mt-1 text-xl font-bold text-slate-900">{evaluation.extraAssessment.title}</h2>
-            <p className="mt-2 text-sm leading-relaxed text-slate-700">
-              {evaluation.extraAssessment.taskDescription}
-            </p>
-
-            <div className="mt-5">
-              <h3 className="text-sm font-bold text-slate-900">
-                Performans &amp; Öz Değerlendirme Ölçütleri (Kontrol Listesi)
-              </h3>
-              <div className="mt-3 space-y-2">
-                {evaluation.extraAssessment.rubricCriteria.map((criteria, idx) => {
-                  const checked = !!rubricChecks[idx];
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() =>
-                        setRubricChecks((prev) => ({
-                          ...prev,
-                          [idx]: !prev[idx],
-                        }))
-                      }
-                      className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl border px-4 py-2.5 text-left text-sm transition-colors ${
-                        checked
-                          ? 'border-emerald-300 bg-emerald-50/70 text-emerald-950'
-                          : 'border-slate-200 bg-slate-50/60 text-slate-800 hover:bg-white'
-                      }`}
-                    >
-                      {checked ? (
-                        <CheckSquare className="h-5 w-5 shrink-0 text-emerald-600" />
-                      ) : (
-                        <Square className="h-5 w-5 shrink-0 text-slate-400" />
-                      )}
-                      <span>{criteria}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </section>
+          <MultiFormatEvaluation topic={topic} evaluation={resolvedEvaluation} />
+          <div className="no-print flex flex-wrap justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => handleTabChange('etkinlik')}
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>Etkinlik &amp; Ek Etkinlik</span>
+            </button>
+          </div>
         </div>
       )}
 

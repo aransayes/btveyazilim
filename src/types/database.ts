@@ -74,6 +74,56 @@ export interface StudyTerm {
   definition: string;
 }
 
+export type PresentationSlideKind =
+  | 'cover'
+  | 'concept'
+  | 'steps'
+  | 'flipcards'
+  | 'example'
+  | 'quickcheck'
+  | 'summary';
+
+export interface PresentationFlipCard {
+  front: string;
+  back: string;
+}
+
+export interface PresentationQuickCheck {
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+export interface PresentationSlide {
+  id: string;
+  kind: PresentationSlideKind;
+  tag: string;
+  title: string;
+  subtitle?: string;
+  bullets?: string[];
+  steps?: string[];
+  cards?: PresentationFlipCard[];
+  highlightBox?: string;
+  promptQuestion?: string;
+  quickCheck?: PresentationQuickCheck;
+}
+
+export interface LectureNoteTableRow {
+  concept: string;
+  explanation: string;
+}
+
+export interface LectureNote {
+  id: string;
+  topicId: string;
+  quickSummary: string;
+  bulletNotes: string[];
+  keyTable: LectureNoteTableRow[];
+  examTips: string[];
+  homeworkPrompt: string;
+}
+
 export interface StudyContent {
   id: string;
   topicId: string;
@@ -82,6 +132,7 @@ export interface StudyContent {
   keyTerms: StudyTerm[];
   realLifeExample: string;
   summaryNote: string;
+  slides?: PresentationSlide[];
 }
 
 export interface Activity {
@@ -111,11 +162,37 @@ export interface ExtraAssessment {
   rubricCriteria: string[];
 }
 
+export interface MatchingPair {
+  id: string;
+  left: string;
+  right: string;
+}
+
+export interface FillBlankItem {
+  id: string;
+  sentenceBefore: string;
+  sentenceAfter: string;
+  answer: string;
+  acceptedAnswers?: string[];
+  hint: string;
+}
+
+export interface ShortAnswerItem {
+  id: string;
+  question: string;
+  sampleAnswer: string;
+  expectedKeywords: string[];
+  guidance: string;
+}
+
 export interface Evaluation {
   id: string;
   topicId: string;
   questions: QuizQuestion[];
   extraAssessment: ExtraAssessment;
+  matchingItems?: MatchingPair[];
+  fillBlankItems?: FillBlankItem[];
+  shortAnswerItems?: ShortAnswerItem[];
 }
 
 export interface MenuItem {
@@ -217,6 +294,7 @@ export interface NormalizedDatabase {
   topics: Record<string, Topic>;
   lessonPlans: Record<string, LessonPlan>;
   studyContents: Record<string, StudyContent>;
+  lectureNotes: Record<string, LectureNote>;
   activities: Record<string, Activity>;
   evaluations: Record<string, Evaluation>;
   menuItems: MenuItem[];
