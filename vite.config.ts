@@ -28,26 +28,6 @@ export default defineConfig(({command}) => {
           }
         },
       },
-      {
-        name: 'sync-github-pages-docs',
-        apply: 'build',
-        closeBundle(error?: Error): void {
-          if (error) {
-            return;
-          }
-          const distDir = path.resolve(__dirname, 'dist');
-          const docsDir = path.resolve(__dirname, 'docs');
-          if (!fs.existsSync(distDir)) {
-            return;
-          }
-          fs.rmSync(docsDir, {recursive: true, force: true});
-          fs.cpSync(distDir, docsDir, {
-            recursive: true,
-            force: true,
-            filter: (src) => !src.includes(`${path.sep}assets${path.sep}aistudio`),
-          });
-        },
-      },
     ],
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.
